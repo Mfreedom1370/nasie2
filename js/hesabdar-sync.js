@@ -1,4 +1,4 @@
-// nasie-release:32
+// nasie-release:33
 (() => {
   const storageKey = 'nasie-hesabdar-connection';
   let connection = {}, timer, pending = false, sent = '', status = '';

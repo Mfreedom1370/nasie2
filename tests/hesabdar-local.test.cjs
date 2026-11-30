@@ -8,7 +8,7 @@ test('shared local ledger survives reload while preview reprices only eligible c
  const context=vm.createContext({structuredClone,document:{addEventListener(){}},window:{dispatchEvent(){}},CustomEvent:class{},localStorage:{
   getItem:k=>data.get(k)??null,setItem:(k,v)=>data.set(k,v),removeItem:k=>data.delete(k)
  }});
- for(const file of ['store','safety','ledger','hesabdar-local'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js',file+'.js'),'utf8'),context);
+ for(const file of ['store','safety','jdate','ledger','hesabdar-local'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js',file+'.js'),'utf8'),context);
  const run=source=>vm.runInContext(source,context);
  run(`Store.load(); const c=Store.addC('مشتری');
  const debt=Store.addTx(c.id,100,'نسیه');
@@ -28,7 +28,7 @@ test('catalog prices, chronological history and balance order share a restorable
  const context=vm.createContext({structuredClone,document:{addEventListener(){}},window:{dispatchEvent(){}},CustomEvent:class{},localStorage:{
   getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)
  }});
- for(const file of ['store','safety','ledger','hesabdar-local'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js',file+'.js'),'utf8'),context);
+ for(const file of ['store','safety','jdate','ledger','hesabdar-local'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js',file+'.js'),'utf8'),context);
  const run=source=>vm.runInContext(source,context);
  run(`Store.load();
  const a=Store.addC('الف'),b=Store.addC('ب'),c=Store.addC('ج');
@@ -43,6 +43,15 @@ test('catalog prices, chronological history and balance order share a restorable
  assert.equal(run('HesabdarLocal.account(b.id).current'),240n);
  assert.equal(run('Store.d.hesabdarOffline.history.map(x=>x.after).join()'),'100,120');
  assert.equal(run('Store.d.hesabdarOffline.products["شیر محلی"].code'),'123');
+ run(`const nativeNow=Date.now;const oldPrice=Store.d.hesabdarOffline.history[0];
+ oldPrice.at=J.ts([1404,1,1]);delete oldPrice.day;
+ Date.now=()=>J.ts([1404,1,2]); delete Store.d.hesabdarOffline.products['شیر محلی'].priceDay;
+ HesabdarLocal.price('شیر محلی','۱۲۰');HesabdarLocal.price('شیر محلی','۱۲۰'); Date.now=nativeNow;
+ const restored=Store.prepare(Store.backupText());`);
+ assert.equal(run('restored.hesabdarOffline.history[0].day'),'1404-01-01');
+ assert.equal(run('restored.hesabdarOffline.history.filter(x=>x.day==="1404-01-02").length'),1);
+ assert.equal(run('restored.hesabdarOffline.history.at(-1).after'),'120');
+ assert.equal(run('restored.hesabdarOffline.history.at(-1).code'),'123');
  run(`Store.addTx(b.id,-200,'تسویه'); HesabdarLocal.price('شیر محلی','۱۵۰')`);
  assert.equal(run('HesabdarLocal.account(b.id).current'),0n);
  assert.equal(run('HesabdarLocal.customers()[0].name'),'الف');
@@ -54,7 +63,7 @@ test('debt statements retain original ledger rates and use current catalog price
  const context=vm.createContext({structuredClone,document:{addEventListener(){}},window:{dispatchEvent(){}},CustomEvent:class{},localStorage:{
   getItem:k=>memory.get(k)??null,setItem:(k,v)=>memory.set(k,v),removeItem:k=>memory.delete(k)
  }});
- for(const file of ['store','safety','ledger','hesabdar-local','debt-invoice'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js',file+'.js'),'utf8'),context);
+ for(const file of ['store','safety','jdate','ledger','hesabdar-local','debt-invoice'])vm.runInContext(fs.readFileSync(path.join(__dirname,'../js',file+'.js'),'utf8'),context);
  const run=source=>vm.runInContext(source,context);
  run(`Store.load();
  const customer=Store.addC('مشتری'),paid=Store.addTx(customer.id,100,'قدیمی'),tx=Store.addTx(customer.id,850,'ثبت باز');

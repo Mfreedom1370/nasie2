@@ -1,4 +1,4 @@
-// nasie-release:32
+// nasie-release:33
 const CounterPhotos=(()=>{
  const bridge=()=>window.NasieAndroid?.counter;
  const book=()=>Store.d.counterPhotos??{pending:{},linked:{}};

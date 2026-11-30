@@ -1,4 +1,4 @@
-// nasie-release:32
+// nasie-release:33
 Store.load();
 function storageError(e){const error=e.error||e.reason;if(!error?.storeError)return;e.preventDefault();render();toast(error.message);clearTimeout(toast.h);toast.h=setTimeout(()=>$('#toast').hidden=true,10000)}
 addEventListener('error',storageError);addEventListener('unhandledrejection',storageError);
@@ -31,9 +31,34 @@ $('#total').innerHTML=`<span class="tl">جمع بدهی‌ها</span><b>${fmt(Le
  if(open.length)document.querySelectorAll('[data-settings-section]').forEach(section=>{section.open=open.includes(section.dataset.settingsSection)});
  document.body.classList.toggle('ai',tab==='ai')}
 // ---------- داشبورد ----------
+let dashboardPeriod=null;
+function monthBounds(year,month){
+ return [J.ts([year,month,1],0),J.ts(month===12?[year+1,1,1]:[year,month+1,1],0)];
+}
+function monthTransactions(year,month,live=Store.live()){
+ const [start,end]=monthBounds(year,month);
+ return live.filter(tx=>tx.date>=start&&tx.date<end&&tx.source!=='import');
+}
+function changeDashboardPeriod(){
+ const yearInput=$('#dash-year'),raw=norm(yearInput.value),year=Number(raw),month=Number($('#dash-month').value);
+ if(!/^\d{4}$/.test(raw)||year<1200||year>1600){
+  yearInput.value=(dashboardPeriod??J.today())[0];
+  return toast('سال شمسی را بین ۱۲۰۰ و ۱۶۰۰ وارد کن.');
+ }
+ dashboardPeriod=[year,month];
+ $('#dash-monthly-metrics').innerHTML=dashboardMonthlyMetrics();
+}
+function dashboardMonthlyMetrics(){
+ const entries=monthTransactions(...(dashboardPeriod??J.today().slice(0,2)));
+ const metric=(label,type,target,icon,tone)=>{
+  const total=entries.reduce((sum,tx)=>sum+(tx.type===type?tx.amount:0),0);
+  return `<button class="metric ${tone}" onclick="listBy('${target}')"><span>${uiIcon(icon)}${label}</span><b>${fmt(total)}</b><small>تومان</small></button>`;
+ };
+ return metric('نسیهٔ ماه','credit','mDebt','wallet','bad')+metric('دریافتی ماه','payment','mPay','arrow','ok');
+}
 function months(){const out=[],today=J.today(),live=Store.live();
  for(let i=5;i>=0;i--){let y=today[0],m=today[1]-i;while(m<1){m+=12;y--}
-  const s=J.ts([y,m,1],0),e=J.ts(m===12?[y+1,1,1]:[y,m+1,1],0),t=live.filter(x=>x.ts>=s&&x.ts<e&&x.source!=='import');
+  const [s,e]=monthBounds(y,m),t=monthTransactions(y,m,live);
   out.push({l:new Date(s).toLocaleDateString('fa-IR',{month:'short'}),d:t.filter(x=>x.amt>0).reduce((a,x)=>a+x.amt,0),p:-t.filter(x=>x.amt<0).reduce((a,x)=>a+x.amt,0),net:live.filter(x=>x.ts<e).reduce((a,x)=>a+x.amt,0)})}return out}
 function uiIcon(name){
  const paths={home:'M3 10l9-7 9 7v10H3z M9 20v-7h6v7',people:'M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2 M9 11a4 4 0 1 0 0-8 4 4 0 0 0 0 8 M17 4a4 4 0 0 1 0 8 M22 21v-2a4 4 0 0 0-3-4',chart:'M4 20V10 M10 20V4 M16 20v-7 M22 20H2',spark:'M12 3l2.5 6.5L21 12l-6.5 2.5L12 21l-2.5-6.5L3 12l6.5-2.5z',settings:'M4 7h16 M4 17h16 M8 4v6 M16 14v6',clock:'M12 8v5l3 2 M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0',arrow:'M7 17L17 7 M7 7h10v10',wallet:'M3 6h18v14H3z M3 6V3h15v3 M16 11h5v5h-5z'};
@@ -42,21 +67,21 @@ function uiIcon(name){
 function vDash(){
  const cs=Store.d.customers.map(c=>({c,b:Ledger.balance(c.id)})),db=cs.filter(x=>x.b>0),over=db.filter(x=>x.b>lim(x.c));
  const late=db.filter(x=>!x.c.guest&&an(x.c).overdue.length).sort((a,b)=>an(b.c).overdueDays-an(a.c).overdueDays);
- const gs=cs.filter(x=>x.c.guest).sort((a,b)=>b.b-a.b||a.c.name.localeCompare(b.c.name,'fa')),ms=months(),cur=ms[5],top=[...db].sort((a,b)=>b.b-a.b).slice(0,5),mx=top[0]?.b||1;
- const bk=new Date().getHours()>=22&&Store.d.set.lastBk!==new Date().toDateString();
+ const gs=cs.filter(x=>x.c.guest).sort((a,b)=>b.b-a.b||a.c.name.localeCompare(b.c.name,'fa')),ms=months(),top=[...db].sort((a,b)=>b.b-a.b).slice(0,5),mx=top[0]?.b||1;
+ const [year,month]=dashboardPeriod??J.today();
  const maximum=Math.max(...ms.flatMap(x=>[x.d,x.p]),1);
  const bars=ms.map((x,i)=>`<rect x="${i*48+8}" y="${95-x.d/maximum*80}" width="16" height="${x.d/maximum*80}" rx="4" fill="var(--bad)"/><rect x="${i*48+26}" y="${95-x.p/maximum*80}" width="16" height="${x.p/maximum*80}" rx="4" fill="var(--ok)"/><text x="${i*48+24}" y="114" text-anchor="middle" font-size="10" fill="var(--mut)">${x.l}</text>`).join('');
- const metric=(label,value,target,icon,tone='')=>`<button class="metric ${tone}" onclick="listBy('${target}')"><span>${uiIcon(icon)}${label}</span><b>${fmt(value)}</b><small>${target==='debtors'?'مشتری':'تومان'}</small></button>`;
+
  return `<div class="dashboard-layout">
  <section class="dash-story">
  <div class="hero-balance"><small>جمع بدهی‌ها</small><b>${fmt(Ledger.total())}</b><span>تومان</span></div>
  <section class="temporary-customers glass-panel"><div class="panel-heading"><h3>مشتری‌های موقت</h3><small>${fmt(gs.length)} مشتری</small></div><div class="temporary-list">${gs.map(x=>`<button onclick="profile('${x.c.id}')"><span>${esc(x.c.name)}<small>${x.b>0?(dueLbl(x.c)[0]||'حساب باز'):x.b<0?'بستانکار':'تسویه‌شده'}</small></span><b class="${st(x.c,x.b)}">${x.b<0?'−':''}${fmt(x.b)}<small>تومان</small></b></button>`).join('')||'<small>مشتری موقتی ثبت نشده.</small>'}</div></section>
- <button class="story-action" onclick="tab='list';render()">مشاهدهٔ مشتریان ${uiIcon('arrow')}</button></section>
+ </section>
  <section class="forecast-panel glass-panel"><div class="panel-heading"><div><small>شش ماه اخیر</small><h3>روند ماندهٔ حساب‌ها</h3></div>${uiIcon('chart')}</div>${trend(ms)}<small>ماندهٔ پایان هر ماه · تومان</small></section>
  <aside class="dash-rail"><div class="glass-panel today-card"><small>${new Date().toLocaleDateString('fa-IR',{weekday:'long',day:'numeric',month:'long'})}</small><h3>نمای حساب‌ها</h3>
  <div class="rail-total"><b>${fmt(db.length)}</b><span>مشتری بدهکار</span></div><div class="rail-stats"><button onclick="listBy('late')"><b>${fmt(late.length)}</b><small>عقب‌افتاده</small></button><button onclick="listBy('over')"><b>${fmt(over.length)}</b><small>بالای حد مجاز</small></button></div></div>
- ${metric('نسیهٔ این ماه',cur.d,'mDebt','wallet','bad')}${metric('دریافتی این ماه',cur.p,'mPay','arrow','ok')}
- <button class="backup-card" onclick="backup()">${uiIcon('clock')}<span>${bk?'بکاپ امروز را بگیر':'بکاپ کامل حساب‌ها'}<small>ذخیرهٔ فایل JSON</small></span>${uiIcon('arrow')}</button></aside>
+ <div class="dash-period glass-panel"><label>ماه<select id="dash-month" onchange="changeDashboardPeriod()">${JM.map((name,i)=>`<option value="${i+1}" ${month===i+1?'selected':''}>${name}</option>`).join('')}</select></label><label>سال شمسی<input id="dash-year" inputmode="numeric" maxlength="4" enterkeyhint="done" value="${J.fad(year)}" onchange="changeDashboardPeriod()" onkeydown="if(event.key==='Enter'){event.preventDefault();this.blur()}"></label></div>
+ <div id="dash-monthly-metrics" class="dash-monthly-metrics" aria-live="polite">${dashboardMonthlyMetrics()}</div></aside>
  <div class="dash-details"><section class="box2 glass-panel"><div class="panel-heading"><h3>نسیه و دریافتی ماهانه</h3>${uiIcon('chart')}</div><svg class="sv" viewBox="0 0 290 126" role="img" aria-label="نسیه و دریافتی شش ماه اخیر">${bars}</svg><div class="lg"><span><i style="background:var(--bad)"></i>نسیه</span><span><i style="background:var(--ok)"></i>دریافتی</span></div></section>
  <section class="box2 glass-panel"><h3>بیشترین بدهکاران</h3>${top.map(x=>`<button class="debt-row" onclick="profile('${x.c.id}')"><span>${esc(x.c.name)}</span><b>${fmt(x.b)}</b><i style="--progress:${x.b/mx*100}%"></i></button>`).join('')||'<p class="empty">هنوز بدهکاری ثبت نشده.</p>'}</section>
  ${riskBox()}<section class="box2 glass-panel"><h3>عقب‌افتاده‌ها</h3>${late.slice(0,6).map(x=>`<div class="lr" onclick="profile('${x.c.id}')"><span>${esc(x.c.name)}<small>${dueLbl(x.c)[0]}</small></span><b class="warn">${fmt(x.b)}</b></div>`).join('')||'<small>حساب عقب‌افتاده‌ای نیست.</small>'}</section>
@@ -72,9 +97,11 @@ const RL={high:'پرریسک',mid:'ریسک متوسط',low:'کم‌ریسک'};
 function listBy(k){LL=k;
  if(k.startsWith('risk-')){const lv=k.slice(5),L=riskSet().filter(x=>x.r.level===lv).sort((a,b)=>b.r.score-a.r.score||b.b-a.b);
   return sheet(`<h2>${RL[lv]} <small>(${fmt(L.length)} نفر)</small></h2>${L.slice(0,150).map(x=>`<div class="card" onclick="profile('${x.c.id}')"><div><b>${esc(x.c.name)}</b> <span class="tag rk-${lv}">${fmt(x.r.score)}</span><small>${esc(x.r.reasons.join(' · '))}</small></div><div class="amt ${st(x.c,x.b)}">${fmt(x.b)}<small>تومان</small></div></div>`).join('')||'<p class="empty">موردی نیست</p>'}`)}
-const cs=Store.d.customers.map(c=>({c,b:Ledger.balance(c.id)})),db=cs.filter(x=>x.b>0),ms=J.ts([J.today()[0],J.today()[1],1],0);
- if(k==='mDebt'||k==='mPay'){const T=Store.live().filter(t=>t.ts>=ms&&(k==='mDebt'?t.amt>0:t.amt<0)&&t.source!=='import').sort((a,b)=>b.ts-a.ts);
-  return sheet(`<h2>${k==='mDebt'?'نسیه‌های این ماه':'دریافتی‌های این ماه'} <small>(${fmt(T.length)} مورد)</small></h2>${T.map(t=>`<div class="card" onclick="profile('${t.cid}')"><div><b>${esc(Store.nm(t.cid))}</b><small>${dt(t.ts)} ${esc(t.note)}</small></div><div class="amt ${t.amt<0?'ok':'bad'}">${fmt(t.amt)}<small>تومان</small></div></div>`).join('')||'<p class="empty">موردی نیست</p>'}<div class="row"><button onclick="closeSheet()">بستن</button></div>`)}
+ if(k==='mDebt'||k==='mPay'){
+  const [year,month]=dashboardPeriod??J.today(),type=k==='mDebt'?'credit':'payment';
+  const T=monthTransactions(year,month).filter(tx=>tx.type===type).sort((a,b)=>b.date-a.date);
+  return sheet(`<h2>${k==='mDebt'?'نسیه‌ها':'دریافتی‌ها'} · ${JM[month-1]} ${J.fad(year)} <small>(${fmt(T.length)} مورد)</small></h2>${T.map(t=>`<div class="card" onclick="profile('${t.cid}')"><div><b>${esc(Store.nm(t.cid))}</b><small>${dt(t.ts)} ${esc(t.note)}</small></div><div class="amt ${t.amt<0?'ok':'bad'}">${fmt(t.amt)}<small>تومان</small></div></div>`).join('')||'<p class="empty">موردی نیست</p>'}<div class="row"><button onclick="closeSheet()">بستن</button></div>`)}
+ const db=Store.d.customers.map(c=>({c,b:Ledger.balance(c.id)})).filter(x=>x.b>0);
  const m={debtors:['بدهکاران',db.sort((a,b)=>b.b-a.b)],late:['عقب‌افتاده‌ها (سررسید گذشته)',db.filter(x=>!x.c.guest&&an(x.c).overdue.length).sort((a,b)=>an(b.c).overdueDays-an(a.c).overdueDays)],over:['بالای حد مجاز',db.filter(x=>x.b>lim(x.c)).sort((a,b)=>b.b-a.b)]},[t,L]=m[k];
  sheet(`<h2>${t} <small>(${fmt(L.length)} نفر)</small></h2>${L.map(x=>`<div class="card" onclick="profile('${x.c.id}')"><div><b>${esc(x.c.name)}</b>${x.c.guest?' <span class="tag gt">مهمان</span>':''}<small>${dueLbl(x.c)[0]||fmt(age(x.c))+' روز از قدیمی‌ترین بدهی'}${x.c.alias?' · «'+esc(x.c.alias)+'»':''}</small></div><div class="amt ${st(x.c,x.b)}">${fmt(x.b)}<small>تومان</small></div></div>`).join('')||'<p class="empty">موردی نیست</p>'}<div class="row"><button onclick="closeSheet()">بستن</button></div>`)}
 function trend(ms){
@@ -152,17 +179,15 @@ function profile(id,existingBox){const c=find(id),b=Ledger.balance(id);if(!c)ret
 
 let manualPending=false;
 function manual(id,sg,button){if(manualPending)return;const a=Number(norm($('#ma').value));if(!Number.isSafeInteger(a)||a<=0)return toast('مبلغ صحیح و بیشتر از صفر وارد کن');
- const due=$('#md').value.trim(),dd=Number(due);if(due&&(!Number.isSafeInteger(dd)||dd<=0))return toast('مهلت باید تعداد روز صحیح و مثبت باشد');const now=entryTime();
+ const due=sg>0?$('#md').value.trim():'',dd=Number(due);if(due&&(!Number.isSafeInteger(dd)||dd<=0))return toast('مهلت باید تعداد روز صحیح و مثبت باشد');const now=entryTime();
  const transaction={customerId:id,type:sg>0?'credit':'payment',amount:a,date:now,dueDate:sg>0?now+(dd||dys(find(id)))*DAY:null,description:$('#mn').value,source:'manual'};
  const box=button?.closest('.box');
  const save=()=>{
   try {
    Store.addTransaction(transaction);
-   if(sg>0){
-    if(!button||box?.isConnected&&!$('#sheet').hidden){
-     if(LL){render();listBy(LL)}else closeSheet();
-    }else render();
-   }else if(!button||box?.isConnected&&!$('#sheet').hidden)profile(id,box);
+   if(!button||box?.isConnected&&!$('#sheet').hidden){
+    if(LL){render();listBy(LL)}else closeSheet();
+   }else render();
    if(button)toast(sg>0?'نسیه ثبت شد':'پرداخت ثبت شد');
   } finally {
    manualPending=false;
@@ -260,9 +285,12 @@ function vLog(){
  const sum=type=>dayEntries.reduce((amount,t)=>amount+(t.type===type?t.amount:0),0);
  const entryRow=({event,index})=>{
   const tx=logTransaction(event,byId,dayEntries);
-  const text=event.t==='tx'&&tx?logText({...event,a:tx.amt,n:Store.nm(tx.customerId)}):logText(event);
-  const content=`<time>${tm(event.ts)}</time><span>${esc(text)}</span>`;
-  return tx&&tx.type!=='adjustment'?`<button type="button" class="lgr log-entry-link" onclick="editLogTransaction(${index})">${content}<small>ویرایش</small></button>`:`<div class="lgr">${content}</div>`;
+  const financial=['tx','tx~','tx-'].includes(event.t)&&Number.isFinite(event.a);
+  const name=tx?Store.nm(tx.customerId):event.n,amount=tx?.amt??event.a;
+  const kind=event.t==='tx~'?'اصلاح':event.t==='tx-'?'حذف':amount>0?'نسیه':amount<0?'پرداخت':'تعدیل';
+  const description=financial?`${kind} ${name} · ${fmt(amount)} تومان`:logText(event);
+  const content=`<time>${tm(event.ts)}</time>${financial?`<span class="log-name" title="${esc(name)}"><small>${kind}</small> ${esc(name)}</span><b class="log-amount ${amount>0?'bad':amount<0?'ok':''}">${fmt(amount)}</b>`:`<span class="log-name" title="${esc(description)}">${esc(description)}</span>`}`;
+  return tx&&tx.type!=='adjustment'?`<button type="button" class="lgr log-entry-link" aria-label="${esc(description)}، ویرایش" onclick="editLogTransaction(${index})">${content}<span class="log-edit" aria-hidden="true">✎</span></button>`:`<div class="lgr" aria-label="${esc(description)}">${content}</div>`;
  };
 
  const pages=Math.max(1,Math.ceil(L.length/LOG_PAGE_SIZE));logPage=Math.min(logPage,pages-1);const rows=L.slice(logPage*LOG_PAGE_SIZE,(logPage+1)*LOG_PAGE_SIZE);
@@ -357,6 +385,11 @@ async function excelBackup(){try{await loadX()}catch(e){return toast('برای �
  add(D.customers.map(c=>({نام:c.name,'اسم مستعار':c.alias||'',تلفن:c.phone||'',نوع:c.guest?'مهمان':'مشتری',مانده:Ledger.balance(c.id)})),'مشتریان');
  add(D.tx.map(t=>({تاریخ:dt(t.date),مشتری:Store.nm(t.customerId),مبلغ:t.amt,نوع:TYPE[t.type],سررسید:t.dueDate?dt(t.dueDate):'',منبع:t.source,وضعیت:t.status,توضیح:t.description})),'ثبت‌ها');
  add(D.log.map(e=>({زمان:dt(e.ts)+' '+tm(e.ts),شرح:logText(e)})),'تغییرات');
+ add(HesabdarLocal.priceHistory().map(p=>({
+  'تاریخ شمسی':p.day,'زمان ثبت (UTC)':new Date(p.at).toISOString(),'کلید کالا':p.key,
+  'نام کالا':p.name,'کد یا بارکد':p.code??'','واحد':p.unit??'',
+  'قیمت پیشین (تومان)':p.before??'','قیمت ثبت‌شده (تومان)':p.after
+ })),'تاریخچه قیمت کالا');
  const name=`nasie-${J.fileDate(Date.now(),true)}.xlsx`,blob=new Blob([XLSX.write(wb,{type:'array',bookType:'xlsx'})],{type:'application/octet-stream'}),a=document.createElement('a');
  if(window.NasieAndroid)await window.NasieAndroid.exportBlob(blob,name);else{const downloadUrl=URL.createObjectURL(blob);a.href=downloadUrl;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(downloadUrl),60000)}
  const s=D.set;if(s.token&&s.chat){const f=new FormData();f.append('chat_id',s.chat);f.append('document',blob,name);

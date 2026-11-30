@@ -88,8 +88,8 @@ test('direct settings edits roll back on invalid values or write failure',()=>{
 test('current-month report uses Persian month boundaries, including previous Gregorian month',()=>{
  class ClockDate extends Date{constructor(...a){super(...(a.length?a:[2026,9,11,12]))}}
  const sample=[{ts:new Date(2026,8,25,12).getTime(),amt:10000,source:'manual'},{ts:new Date(2026,9,5,12).getTime(),amt:20000,source:'manual'},{ts:new Date(2026,8,20,12).getTime(),amt:50000,source:'manual'}];
- const ctx=vm.createContext({Date:ClockDate,Store:{live:()=>sample}}),app=read('js/app.js');
- vm.runInContext(read('js/jdate.js')+app.slice(app.indexOf('function months()'),app.indexOf('function vDash()')),ctx);
+ const ctx=vm.createContext({Date:ClockDate,Store:{live:()=>sample.map(tx=>({...tx,date:tx.ts}))}}),app=read('js/app.js');
+ vm.runInContext(read('js/jdate.js')+app.slice(app.indexOf('function monthBounds('),app.indexOf('function vDash()')),ctx);
  assert.equal(vm.runInContext('months()[5].d',ctx),30000);
 });
 

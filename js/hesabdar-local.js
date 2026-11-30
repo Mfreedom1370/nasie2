@@ -1,4 +1,4 @@
-// nasie-release:32
+// nasie-release:33
 const HesabdarLocal=(()=>{
  const empty=()=>({products:{},details:{},history:[]});
  const state=()=>Store.d.hesabdarOffline??empty();
@@ -16,11 +16,24 @@ const HesabdarLocal=(()=>{
  let priceDay=null, priceMonth=null;
  const productAt=(book,key)=>Object.hasOwn(book.products,key)?book.products[key]:null;
  const byName=new Intl.Collator('fa');
- function putProduct(book,key,product,before){
+ const historyDay=row=>row.day??J.fileDate(row.at);
+ function putProduct(book,key,product,previous,explicitPrice){
+  const at=Date.now(),day=J.fileDate(at),before=previous?.price??null;
+  if(before!==product.price||explicitPrice&&previous?.priceDay!==day&&
+    !(book.history??[]).some(row=>row.key===key&&historyDay(row)===day&&row.after===product.price)){
+   product.priceAt=at;
+   product.priceDay=day;
+   (book.history??=[]).push({key,name:product.name,unit:product.unit??'',code:product.code??'',before,after:product.price,day,at});
+  }
   Object.defineProperty(book.products,key,{value:product,enumerable:true,writable:true,configurable:true});
-  if(before!==product.price)(book.history??=[]).push({key,name:product.name,before,after:product.price,at:Date.now()});
  }
- function commit(book){Store.batch(()=>{Store.d.hesabdarOffline=book;Store.save();});}
+ function commit(book){
+  for(const row of book.history??[])if(!row.day&&Number.isFinite(row.at))row.day=historyDay(row);
+  Store.batch(()=>{Store.d.hesabdarOffline=book;Store.save();});
+ }
+ function priceHistory(){
+  return (state().history??[]).filter(row=>Number.isFinite(row.at)).map(row=>({...row,day:historyDay(row)}));
+ }
  function saveProduct(key,input){
   const book=structuredClone(state()), old=key?productAt(book,key):null;
   if(key&&!old)throw Error('کالا پیدا نشد.');
@@ -33,7 +46,7 @@ const HesabdarLocal=(()=>{
    for(const change of book.history??[])if(change.key===key)change.key=nextKey;
    delete book.products[key];
   }
-  putProduct(book,nextKey,{name,price,unit,code},old?.price??null);
+  putProduct(book,nextKey,{...old,name,price,unit,code},old,true);
   commit(book);
  }
  function price(key,value){
@@ -88,7 +101,7 @@ const HesabdarLocal=(()=>{
    if(numeric(quantity,3)<=0n)throw Error('تعداد یا وزن باید مثبت باشد.');
    const old=productAt(next,key);
    const price=input.price.trim()===''?(old?.price??original):String(numeric(input.price));
-   putProduct(next,key,{...old,name:old?.name??name,price},old?.price??null);
+   putProduct(next,key,{...old,name:old?.name??name,price},old,input.price.trim()!=='');
    return {product:key,quantity,original};
   });
   if(lines.reduce((sum,line)=>sum+lineTotal(line.quantity,line.original),0n)>BigInt(tx.amount))throw Error('جمع قیمت اولیهٔ اقلام از مبلغ ثبت‌شده در دفتر بیشتر است.');
@@ -148,11 +161,11 @@ const HesabdarLocal=(()=>{
   const chosen=priceDay??localDay(Date.now()),[y,m]=priceMonth??logJalali(chosen).slice(0,2);
   const first=J.ts([y,m,1],0),after=J.ts(m===12?[y+1,1,1]:[y,m+1,1],0);
   const days=Math.round((after-first)/864e5),offset=(new Date(first).getDay()+1)%7;
-  const changed=new Set((state().history??[]).map(row=>localDay(row.at)));
+  const changed=new Set(priceHistory().map(row=>row.day));
   const cells=Array.from({length:offset},()=>'<span aria-hidden="true"></span>');
   for(let day=1;day<=days;day++){
-   const ts=J.ts([y,m,day],0),active=ts===chosen;
-   cells.push(`<button type="button" class="${active?'selected ':''}${changed.has(ts)?'hd-changed':''}" aria-label="${J.fa([y,m,day])}${changed.has(ts)?'، دارای تغییر قیمت':''}" aria-pressed="${active}" data-price-day="${ts}">${fmt(day)}</button>`);
+   const ts=J.ts([y,m,day],0),active=ts===chosen,hasChange=changed.has(J.fileDate(ts));
+   cells.push(`<button type="button" class="${active?'selected ':''}${hasChange?'hd-changed':''}" aria-label="${J.fa([y,m,day])}${hasChange?'، دارای ثبت قیمت':''}" aria-pressed="${active}" data-price-day="${ts}">${fmt(day)}</button>`);
   }
   return `<div class="log-calendar hd-calendar"><div class="calendar-controls">
    <button type="button" data-month="-1" aria-label="ماه قبل">‹</button>
@@ -171,11 +184,11 @@ const HesabdarLocal=(()=>{
  }
  function historyRows(){
   const selectedDay=priceDay??localDay(Date.now()),q=nameKey(productQuery),book=state();
-  const history=(book.history??[]).filter(row=>{
+  const day=J.fileDate(selectedDay),history=priceHistory().filter(row=>{
    const product=productAt(book,row.key);
-   return localDay(row.at)===selectedDay&&nameKey([row.name,product?.name,product?.code,product?.unit].join(' ')).includes(q);
+   return row.day===day&&nameKey([row.name,product?.name,product?.code,product?.unit].join(' ')).includes(q);
   });
-  return `<h3>تغییرات ${dt(selectedDay)}</h3>`+(history.reverse().map(row=>`<article class="hd-history-row"><b>${esc(row.name)}</b><small>${tm(row.at)}</small><div>${row.before==null?'قیمت اولیه':priceText(row.before)} <span aria-hidden="true">←</span> <strong>${priceText(row.after)}</strong></div></article>`).join('')||'<p>تغییر قیمتی برای این روز پیدا نشد.</p>');
+  return `<h3>تغییرات ${dt(selectedDay)}</h3>`+(history.reverse().map(row=>`<article class="hd-history-row"><b>${esc(row.name)}</b><small>${tm(row.at)}</small><div>${row.before==null?'قیمت اولیه':priceText(row.before)} <span aria-hidden="true">←</span> <strong>${priceText(row.after)}</strong></div></article>`).join('')||'<p>قیمتی برای این روز ثبت نشده است.</p>');
  }
  function updateHistory(){
   document.querySelector('#hd-calendar').innerHTML=calendar();
@@ -216,6 +229,7 @@ const HesabdarLocal=(()=>{
   return `<section class="box2 hd">${heading(p?'ویرایش کالا':'کالای جدید')}<form data-hd-form="product">
    <label>نام کالا<input name="name" maxlength="200" required value="${esc(p?.name??'')}"></label>
    <label>قیمت فعلی (تومان)<input name="price" dir="ltr" inputmode="numeric" required value="${p?BigInt(p.price).toLocaleString('en-US'):''}"></label>
+   <small>تاریخ ثبت قیمت: ${J.fa(J.today())}</small>
    <label>واحد (اختیاری)<input name="unit" maxlength="40" placeholder="عدد، کیلو، بسته" value="${esc(p?.unit??'')}"></label>
    <label>کد یا بارکد (اختیاری)<input name="code" dir="ltr" maxlength="50" value="${esc(p?.code??'')}"></label>
    <button class="pri">ذخیرهٔ کالا</button><p role="alert"></p></form></section>`;
@@ -305,5 +319,5 @@ const HesabdarLocal=(()=>{
    }else{saveProduct(productKey,Object.fromEntries(new FormData(form)));page='catalog';redraw();toast('کالا ذخیره شد');}
   }catch(error){status.textContent=error.message;}
  });
- return {view,account,save,price,saveProduct,customers,reset,invoiceDetails};
+ return {view,account,save,price,saveProduct,customers,reset,invoiceDetails,priceHistory};
 })();

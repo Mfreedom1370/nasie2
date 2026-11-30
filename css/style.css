@@ -130,8 +130,7 @@ main{padding:12px 20px 0}
 .dash-story h2{font-weight:400;font-size:clamp(34px,7.5vw,62px);line-height:1.45;margin:20px 0 12px;letter-spacing:-1.5px}
 .dash-story p{font-size:13px;line-height:2;color:var(--muted);max-width:420px}
 .hero-balance{margin:25px 0 16px}.hero-balance b{display:inline-block;font-size:clamp(30px,8vw,52px);font-weight:400;line-height:1.6;letter-spacing:-1px}.hero-balance>span{font-size:14px;margin-right:8px;color:var(--muted)}
-.story-action{display:inline-flex;align-items:center;gap:20px;padding:10px 16px;border-radius:30px;font-size:13px}
-.glass-panel,.metric,.backup-card{border:1px solid var(--bd);border-radius:24px;background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.13));backdrop-filter:blur(26px) saturate(118%);-webkit-backdrop-filter:blur(26px) saturate(118%)}
+.glass-panel,.metric{border:1px solid var(--bd);border-radius:24px;background:linear-gradient(180deg,rgba(255,255,255,.20),rgba(255,255,255,.13));backdrop-filter:blur(26px) saturate(118%);-webkit-backdrop-filter:blur(26px) saturate(118%)}
 .forecast-panel{padding:22px;min-width:0;animation:fadeRise .9s var(--ease) .15s both}
 .panel-heading{display:flex;justify-content:space-between;align-items:center;gap:12px}.panel-heading h3{margin:0;font-size:16px;font-weight:500}.panel-heading small{margin-bottom:5px}
 .wave-chart{width:100%;overflow:visible;margin-top:16px;color:#edfaff}
@@ -144,7 +143,6 @@ main{padding:12px 20px 0}
 .metric{text-align:right;display:grid;grid-template-columns:1fr auto;gap:8px;padding:20px 22px;color:var(--text)}
 .metric>span{display:flex;gap:9px;align-items:center;font-size:13px;color:var(--muted)}.metric>b{font-size:23px;font-weight:500;grid-column:1}.metric>small{grid-column:2;grid-row:2;align-self:center}
 .metric.ok>b{color:var(--ok)}.metric.bad>b{color:var(--bad)}
-.backup-card{display:flex;align-items:center;gap:14px;text-align:right;padding:17px 20px;font-size:14px}.backup-card>span{flex:1}
 .dash-details{display:grid;gap:18px}.dash-details .box2{margin:0;padding:22px}.dash-details .kpis b{font-size:20px}.kpis small{color:var(--muted)}
 .debt-row{width:100%;position:relative;display:flex;justify-content:space-between;gap:12px;text-align:right;margin:10px 0;background:none;box-shadow:none;backdrop-filter:none;padding:8px 0 16px;font-size:13px}
 .debt-row i{position:absolute;right:0;bottom:0;height:3px;width:var(--progress);background:var(--ac);border-radius:4px}.debt-row b{font-weight:500}
@@ -196,7 +194,7 @@ button:focus-visible,a:focus-visible{outline:2px solid white;outline-offset:3px}
 .calendar-grid{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:4px;text-align:center;direction:rtl}.calendar-weekdays{color:var(--muted);font-size:12px;margin-bottom:6px}
 .calendar-grid button{min-height:36px;padding:6px 0;border-radius:10px;box-shadow:none;background:rgba(255,255,255,.07);font-size:13px}.calendar-grid button.today{border:1px solid var(--ac)}.calendar-grid button.selected{background:#d2e7ed;color:#102d40;font-weight:bold}
 body[data-tab=log] #view .box2,body[data-tab=log] #view .kpis>div{animation:none;backdrop-filter:none;-webkit-backdrop-filter:none;background:rgba(16,37,50,.88)}
-.log-day-controls{justify-content:center;flex-wrap:wrap}.log-day-controls button{font-size:12px}.log-pagination{justify-content:center;align-items:center}.log-entries .lgr span{overflow-wrap:anywhere}
+.log-day-controls{justify-content:center;flex-wrap:wrap}.log-day-controls button{font-size:12px}.log-pagination{justify-content:center;align-items:center}
 /* Match visual feedback to every tappable action, not only HTML buttons. */
 :is([onclick],[role="button"],label.opt,.seg label,summary,a[href]){cursor:pointer;-webkit-tap-highlight-color:rgba(225,247,255,.2)}
 :is(button,[onclick],[role="button"],label.opt,.seg label,summary,a[href]):not(:disabled):not([aria-disabled="true"]):active{filter:brightness(1.35);transform:scale(.97);box-shadow:inset 0 0 0 2px rgba(255,255,255,.62)}
@@ -280,7 +278,7 @@ body[data-tab=hesabdar] #total{display:none}
 /* Static surfaces keep the same hierarchy without repainting stacked blurs on scroll. */
 .screen{scroll-behavior:auto}
 body *,body *::before,body *::after{animation:none!important;transition:none!important}
-.glass,button,.card,.box2,.note,.opt,.msg.assistant,.kpis>div,.eyebrow,.glass-panel,.metric,.backup-card,nav,.cmd,.aibar,#sheet,.sh,.customer-header,.cf-foot{
+.glass,button,.card,.box2,.note,.opt,.msg.assistant,.kpis>div,.eyebrow,.glass-panel,.metric,nav,.cmd,.aibar,#sheet,.sh,.customer-header,.cf-foot{
  backdrop-filter:none;-webkit-backdrop-filter:none
 }
 nav,.cmd,.aibar,.cf-foot{background:#142b39}
@@ -312,8 +310,18 @@ nav,.cmd,.aibar,.cf-foot{background:#142b39}
 .history-row .counter-tx-description{flex:1;min-width:0;overflow-wrap:anywhere}
 .customer-details{margin-top:8px}
 .customer-details small{display:block;margin-top:5px}
-.log-entry-link.lgr{width:100%;color:inherit;text-align:right;border-radius:10px;background:rgba(255,255,255,.06);margin-block:4px;padding-inline:8px}
-.log-entry-link small{margin-inline-start:auto;color:var(--ac)}
+.log-entries .lgr{box-sizing:border-box;display:grid;grid-template-columns:2.7rem minmax(0,1fr) auto 1rem;align-items:center;gap:6px;width:100%;height:46px;margin-block:4px;padding:0 8px;border:1px solid var(--bd);border-radius:10px;background:rgba(255,255,255,.06);color:inherit;text-align:right;font-size:.85rem}
+.log-entries .lgr time{min-width:0;white-space:nowrap;font-size:.75rem}
+.log-entries .log-name{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.log-name small{color:var(--mut);font-size:.72em}
+.log-entries .log-amount{white-space:nowrap;font-variant-numeric:tabular-nums}
+.log-entries .log-edit{color:var(--ac);text-align:center}
+.dash-period,.dash-monthly-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.dash-period{padding:8px 12px}
+.dash-period label{display:grid;gap:4px;margin:0;min-width:0}
+.dash-period :is(input,select){width:100%;min-width:0;font:inherit;padding:8px}
+.dash-monthly-metrics .metric{min-width:0;padding-inline:10px}
+.dash-monthly-metrics .metric b{overflow-wrap:anywhere}
 .edit-log-form label{display:grid;gap:5px;margin-block:9px}
 @media(max-width:759px){
  nav{bottom:calc(24px + env(safe-area-inset-bottom,0px))}
