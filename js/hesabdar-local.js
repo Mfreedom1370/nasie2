@@ -1,4 +1,4 @@
-// nasie-release:33
+// nasie-release:34
 const HesabdarLocal=(()=>{
  const empty=()=>({products:{},details:{},history:[]});
  const state=()=>Store.d.hesabdarOffline??empty();
@@ -17,13 +17,22 @@ const HesabdarLocal=(()=>{
  const productAt=(book,key)=>Object.hasOwn(book.products,key)?book.products[key]:null;
  const byName=new Intl.Collator('fa');
  const historyDay=row=>row.day??J.fileDate(row.at);
- function putProduct(book,key,product,previous,explicitPrice){
-  const at=Date.now(),day=J.fileDate(at),before=previous?.price??null;
-  if(before!==product.price||explicitPrice&&previous?.priceDay!==day&&
-    !(book.history??[]).some(row=>row.key===key&&historyDay(row)===day&&row.after===product.price)){
-   product.priceAt=at;
-   product.priceDay=day;
-   (book.history??=[]).push({key,name:product.name,unit:product.unit??'',code:product.code??'',before,after:product.price,day,at});
+ function historyFor(book,key){
+  return (book.history??[]).filter(row=>row.key===key&&Number.isFinite(row.at)).map(row=>({...row,day:historyDay(row)}))
+   .sort((a,b)=>a.day.localeCompare(b.day)||a.at-b.at);
+ }
+ function datedPrice(book,key,at){
+  const day=J.fileDate(at),last=historyFor(book,key).reverse().find(row=>row.day<=day);
+  if(last)return {price:last.after,day:last.day,at:last.at};
+  const p=productAt(book,key),recorded=p?.priceDay??(Number.isFinite(p?.priceAt)?J.fileDate(p.priceAt):null);
+  return recorded&&recorded<=day?{price:p.price,day:recorded,at:p.priceAt}:null;
+ }
+ function putProduct(book,key,product,explicitPrice,at=Date.now()){
+  if(explicitPrice){
+   const day=J.fileDate(at),before=datedPrice(book,key,at)?.price??null;
+   const same=historyFor(book,key).reverse().find(row=>row.day===day);
+   if(same?.after!==product.price)(book.history??=[]).push({key,name:product.name,unit:product.unit??'',code:product.code??'',before,after:product.price,day,at});
+   product.priceAt=same?.after===product.price?same.at:at;product.priceDay=day;
   }
   Object.defineProperty(book.products,key,{value:product,enumerable:true,writable:true,configurable:true});
  }
@@ -40,13 +49,14 @@ const HesabdarLocal=(()=>{
   const name=input.name.trim(), nextKey=nameKey(name);
   if(!nextKey||name.length>200)throw Error('نام کالا لازم است.');
   if(nextKey!==key&&productAt(book,nextKey))throw Error('کالا با همین نام وجود دارد.');
-  const price=String(numeric(input.price)),unit=(input.unit??'').trim().slice(0,40),code=(input.code??'').trim().slice(0,50);
+  const rawPrice=String(input.price??'').trim(), explicitPrice=!old||rawPrice!=='';
+  const price=explicitPrice?String(numeric(rawPrice)):old.price,unit=(input.unit??'').trim().slice(0,40),code=(input.code??'').trim().slice(0,50);
   if(old&&nextKey!==key){
    for(const detail of Object.values(book.details))for(const line of detail.lines)if(line.product===key)line.product=nextKey;
    for(const change of book.history??[])if(change.key===key)change.key=nextKey;
    delete book.products[key];
   }
-  putProduct(book,nextKey,{...old,name,price,unit,code},old,true);
+  putProduct(book,nextKey,{...old,name,price,unit,code},explicitPrice);
   commit(book);
  }
  function price(key,value){
@@ -54,8 +64,9 @@ const HesabdarLocal=(()=>{
   if(!product)throw Error('کالا پیدا نشد.');
   saveProduct(key,{...product,price:value});
  }
- function account(cid){
-  const detail=state(), entries=Ledger.entries(cid).slice().sort((a,b)=>a.date-b.date||a.createdAt-b.createdAt);
+ function account(cid,at=Date.now()){
+  const detail=state(),day=J.fileDate(at),prices=new Map(), entries=Ledger.entries(cid).filter(tx=>J.fileDate(tx.date)<=day).sort((a,b)=>a.date-b.date||a.createdAt-b.createdAt);
+  const priceOnDay=line=>{if(!prices.has(line.product))prices.set(line.product,datedPrice(detail,line.product,at));return prices.get(line.product)?.price??line.original;};
   let paid=entries.reduce((sum,tx)=>sum+(tx.type==='payment'?BigInt(tx.amount):tx.type==='adjustment'&&tx.amount<0?-BigInt(tx.amount):0n),0n);
   let change=0n;
   const credits=[],adjustments=[];
@@ -66,13 +77,54 @@ const HesabdarLocal=(()=>{
    const saved=Object.hasOwn(detail.details,tx.id)?detail.details[tx.id]:undefined;
    const needsReview=!!saved&&saved.signature!==signature(tx);
    const lines=saved?.lines??[],remaining=amount-used;
-   const delta=lines.reduce((sum,line)=>sum+lineTotal(line.quantity,detail.products[line.product].price)-lineTotal(line.quantity,line.original),0n);
+   const delta=lines.reduce((sum,line)=>sum+lineTotal(line.quantity,priceOnDay(line))-lineTotal(line.quantity,line.original),0n);
    const current=remaining===0n||needsReview?remaining:remaining+delta;
    change+=current-remaining;
    credits.push({tx,lines,used,remaining,current,needsReview});
   }
-  const original=BigInt(Ledger.balance(cid));
+  const original=entries.reduce((sum,tx)=>sum+BigInt(Store.sgn(tx)),0n);
   return {original,current:original+change,credits:credits.reverse(),adjustments};
+ }
+ function settlementQuote(cid,at=Date.now()){
+  if(!Number.isFinite(at)||J.fileDate(at)>J.fileDate(Date.now()))throw Error('تاریخ تسویه باید امروز یا قبل از امروز باشد.');
+  if(Ledger.entries(cid).some(t=>J.fileDate(t.date)>J.fileDate(at)))throw Error('پس از این تاریخ برای مشتری ثبت وجود دارد؛ برای جلوگیری از تغییر ماندهٔ ثبت‌های بعدی، تاریخ جدیدتری انتخاب کنید.');
+  const a=account(cid,at),open=a.credits.filter(d=>d.remaining>0n);
+  if(a.original<=0n)throw Error('این مشتری ماندهٔ بدهکار ندارد.');
+  if(open.some(d=>d.needsReview))throw Error('قبل از تسویه، اقلام ثبت‌های اصلاح‌شده را بررسی و ذخیره کنید.');
+  const lines=open.flatMap(d=>d.lines.map(line=>({line,quote:datedPrice(state(),line.product,at)})));
+  const missing=lines.filter(x=>!x.quote).length;
+  const current=a.current,delta=current-a.original,received=current>0n?current:0n;
+  if([delta,received].some(v=>v>BigInt(Number.MAX_SAFE_INTEGER)||v< -BigInt(Number.MAX_SAFE_INTEGER)))throw Error('مبلغ تسویه از محدودهٔ قابل ذخیره بیشتر است.');
+  return {original:a.original,current,delta,received,missing};
+ }
+ function settle(cid,at=Date.now()){
+  const q=settlementQuote(cid,at),day=J.fileDate(at),group=Store.uid();
+  return Store.batch(()=>{
+   const meta={hesabdarSettlement:group};
+   if(q.delta)Store.addTransaction({customerId:cid,type:'adjustment',amount:Number(q.delta),date:at,description:'مابه‌تفاوت تسویه به نرخ '+J.fad(day.replaceAll('-','/')),meta});
+   if(q.received)Store.addTransaction({customerId:cid,type:'payment',amount:Number(q.received),date:at,description:'دریافت تسویه به نرخ '+J.fad(day.replaceAll('-','/')),meta});
+   return q;
+  });
+ }
+ const localISO=at=>{const d=new Date(at),pad=x=>String(x).padStart(2,'0');return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate());};
+ function settlementDate(form){
+  const value=form.querySelector('[name=date]').value,at=new Date(value+'T12:00:00').getTime();
+  if(!/^\d{4}-\d{2}-\d{2}$/.test(value)||!Number.isFinite(at)||localISO(at)!==value)throw Error('تاریخ تسویه معتبر نیست.');
+  return value===localISO(Date.now())?Date.now():at;
+ }
+ function drawSettlement(form){
+  const output=form.querySelector('[data-hd-quote]'),button=form.querySelector('[type=submit]');
+  try{const at=settlementDate(form),q=settlementQuote(selected,at);
+   output.innerHTML='<strong>'+dt(at)+'</strong><br>ماندهٔ دفتر: '+priceText(q.original)+'<br>مابه‌تفاوت: '+priceText(q.delta)+'<br>'+
+    (q.current<0n?'بستانکاری بعد از ثبت: '+priceText(-q.current):'مبلغ دریافتی برای تسویه: '+priceText(q.received))+
+    (q.missing?'<p>برای '+q.missing+' ردیف نرخ تاریخ تسویه در بانک نیست؛ نرخ ثبت‌شدهٔ خرید حفظ شد.</p>':'');
+   button.disabled=false;
+  }catch(e){output.textContent=e.message;button.disabled=true;}
+ }
+ function openSettlement(){
+  const today=localISO(Date.now());
+  sheet(`<form class="hd" data-hd-form="settlement"><button type="button" data-action="close-sheet" aria-label="بازگشت">‹ بازگشت</button><h2>تسویهٔ کامل به نرخ روز پرداخت</h2><p>پرداخت‌های قبلی از جمع کم می‌شوند. پس از دریافت مبلغ، ثبت نهایی را بزنید.</p><label>تاریخ پرداخت<input type="date" name="date" value="${today}" max="${today}" required></label><div class="hd-price-history" data-hd-quote aria-live="polite"></div><button class="pri" type="submit">تأیید و ثبت در دفتر</button><p role="alert"></p></form>`);
+  drawSettlement(document.querySelector('[data-hd-form=settlement]'));
  }
  function invoiceDetails(cid,useCurrent=false){
   const balance=account(cid),book=state();
@@ -81,7 +133,7 @@ const HesabdarLocal=(()=>{
   return {balance:useCurrent?balance.current:balance.original,debts:debts.map(d=>{
    const lines=(d.needsReview?[]:d.lines??[]).map(line=>{
     const product=book.products[line.product];
-    const price=useCurrent?product.price:line.original;
+    const price=useCurrent?(datedPrice(book,line.product,Date.now())?.price??line.original):line.original;
     return {name:product.name,quantity:line.quantity,unit:product.unit??'',price:BigInt(price),
      originalTotal:lineTotal(line.quantity,line.original),total:lineTotal(line.quantity,price)};
    });
@@ -97,11 +149,14 @@ const HesabdarLocal=(()=>{
   const lines=inputs.map(input=>{
    const name=input.name.trim(), key=nameKey(name);
    if(!key||name.length>200)throw Error('نام هر کالا را وارد کنید.');
-   const quantity=digits(input.quantity),original=String(numeric(input.original));
+   const quantity=digits(input.quantity),old=productAt(next,key);
+   const observed=datedPrice(next,key,tx.date),raw=String(input.original??'').trim();
+   if(!raw&&!observed)throw Error('برای این کالا در تاریخ خرید قیمتی ثبت نشده؛ قیمت خرید را وارد کنید.');
+   const original=raw?String(numeric(raw)):observed.price;
    if(numeric(quantity,3)<=0n)throw Error('تعداد یا وزن باید مثبت باشد.');
-   const old=productAt(next,key);
-   const price=input.price.trim()===''?(old?.price??original):String(numeric(input.price));
-   putProduct(next,key,{...old,name:old?.name??name,price},old,input.price.trim()!=='');
+   const rawCurrent=String(input.price??'').trim();
+   if(!old)putProduct(next,key,{name,price:original},true,tx.date);
+   if(rawCurrent){const p=productAt(next,key);putProduct(next,key,{...p,price:String(numeric(rawCurrent))},true);}
    return {product:key,quantity,original};
   });
   if(lines.reduce((sum,line)=>sum+lineTotal(line.quantity,line.original),0n)>BigInt(tx.amount))throw Error('جمع قیمت اولیهٔ اقلام از مبلغ ثبت‌شده در دفتر بیشتر است.');
@@ -131,7 +186,7 @@ const HesabdarLocal=(()=>{
   const customer=Store.d.customers.find(c=>c.id===selected);
   if(!customer)return `<section class="box2 hd">${heading('حسابدار','دفتر نسیه')}<div class="hd-actions"><button class="pri" data-action="catalog">کالاها و قیمت‌ها</button></div><label>جستجوی مشتری<input class="sr" data-hd-search type="search" placeholder="نام یا شماره" value="${esc(query)}"></label><div id="hd-results">${rows()}</div></section>`;
   const value=account(customer.id);
-  return `<section class="box2 hd">${heading(customer.name)}${DebtInvoice.button(customer.id,'hesabdar')}${CounterPhotos.button(customer.id)}<div class="hd-totals"><div>ماندهٔ دفتر<strong>${priceText(value.original)}</strong></div><div>با قیمت امروز<strong>${priceText(value.current)}</strong></div></div>`+
+  return `<section class="box2 hd">${heading(customer.name)}${DebtInvoice.button(customer.id,'hesabdar')}${CounterPhotos.button(customer.id)}<div class="hd-totals"><div>ماندهٔ دفتر<strong>${priceText(value.original)}</strong></div><div>با قیمت امروز<strong>${priceText(value.current)}</strong></div></div>${value.original>0n?'<div class="hd-actions"><button class="pri" data-action="settle">تسویه به نرخ روز پرداخت</button></div>':''}`+
    (value.credits.map(({tx,lines,remaining,current,needsReview})=>'<article class="hd-entry"><div class="hd-entry-head"><strong>'+dt(tx.date)+'</strong><span>'+priceText(tx.amount)+'</span></div>'+
     (tx.description?'<p>'+esc(tx.description)+'</p>':'')+'<small>'+(remaining===0n?'تسویه‌شده':'مانده با قیمت امروز '+priceText(current))+'</small>'+
     (needsReview?'<p>مبلغ، تاریخ یا شرح دفتر تغییر کرده. اقلام را بررسی و دوباره ذخیره کنید.</p>':'')+
@@ -149,7 +204,7 @@ const HesabdarLocal=(()=>{
   return `<fieldset class="hd-line"><div class="hd-item-label">نام کالا</div>
    ${searchField('item',product?.name??'','name="name" maxlength="200" required aria-label="نام کالا"')}
    <label>تعداد یا وزن<input name="quantity" inputmode="decimal" value="${esc(line?.quantity??'1')}" required></label>
-   <label>قیمت هر واحد زمان خرید<input name="original" inputmode="numeric" required value="${esc(line?.original??'')}"></label>
+   <label>قیمت هر واحد زمان خرید<input name="original" inputmode="numeric" placeholder="از بانک قیمت در تاریخ خرید" value="${esc(line?.original??'')}"></label>
    <label>قیمت امروز (اختیاری)<input name="price" inputmode="numeric" placeholder="قیمت فعلی کالا"></label><button type="button" data-action="remove">حذف این ردیف</button></fieldset>`;
  }
  function edit(txId){
@@ -225,14 +280,18 @@ const HesabdarLocal=(()=>{
    <h3>فهرست کالاها</h3><div id="hd-product-results">${productRows()}</div></section>`;
  }
  function productForm(){
-  const p=productAt(state(),productKey);
-  return `<section class="box2 hd">${heading(p?'ویرایش کالا':'کالای جدید')}<form data-hd-form="product">
-   <label>نام کالا<input name="name" maxlength="200" required value="${esc(p?.name??'')}"></label>
-   <label>قیمت فعلی (تومان)<input name="price" dir="ltr" inputmode="numeric" required value="${p?BigInt(p.price).toLocaleString('en-US'):''}"></label>
-   <small>تاریخ ثبت قیمت: ${J.fa(J.today())}</small>
-   <label>واحد (اختیاری)<input name="unit" maxlength="40" placeholder="عدد، کیلو، بسته" value="${esc(p?.unit??'')}"></label>
-   <label>کد یا بارکد (اختیاری)<input name="code" dir="ltr" maxlength="50" value="${esc(p?.code??'')}"></label>
-   <button class="pri">ذخیرهٔ کالا</button><p role="alert"></p></form></section>`;
+  const book=state(),p=productAt(book,productKey),today=J.fad(J.fileDate(Date.now()).replaceAll("-","/"));
+  const history=p?historyFor(book,productKey).reverse():[];
+  const recorded=p?.priceDay??(Number.isFinite(p?.priceAt)?J.fileDate(p.priceAt):"");
+  return `<section class="box2 hd">${heading(p?"ویرایش کالا":"کالای جدید")}<form data-hd-form="product">
+   <label>نام کالا<input name="name" maxlength="200" required value="${esc(p?.name??"")}"></label>
+   ${p?`<div class="hd-price-history"><strong>آخرین قیمت: ${priceText(p.price)}</strong><br><small>${recorded?"ثبت‌شده در "+J.fad(recorded.replaceAll("-","/")):"تاریخ ثبت قبلی مشخص نیست"}</small></div>`:""}
+   <label>${p?"قیمت جدید (تومان)":"قیمت اولیه (تومان)"}<input name="price" dir="ltr" inputmode="numeric" ${p?"":"required"} placeholder="${p?"برای نگه‌داشتن قیمت خالی بگذارید":"قیمت هر واحد"}"></label>
+   <small>${p?"فقط با وارد کردن قیمت جدید، ثبت تازه برای "+today+" ایجاد می‌شود.":"تاریخ قیمت اولیه: "+today}</small>
+   <label>واحد (اختیاری)<input name="unit" maxlength="40" placeholder="عدد، کیلو، بسته" value="${esc(p?.unit??"")}"></label>
+   <label>کد یا بارکد (اختیاری)<input name="code" dir="ltr" maxlength="50" value="${esc(p?.code??"")}"></label>
+   <button class="pri">${p?"ذخیرهٔ تغییرات":"ذخیرهٔ کالا"}</button><p role="alert"></p>
+   ${p?`<div class="hd-price-history"><h3>تاریخچهٔ قیمت کالا</h3>${history.map(row=>`<article class="hd-history-row"><b>${J.fad(row.day.replaceAll("-","/"))}</b><small>${tm(row.at)}</small><div><strong>${priceText(row.after)}</strong></div></article>`).join("")||"<p>تاریخچه‌ای ثبت نشده است.</p>"}</div>`:""}</form></section>`;
  }
  function redraw(){render();document.querySelector('#screen').scrollTop=0;}
  function back(){
@@ -274,7 +333,8 @@ const HesabdarLocal=(()=>{
   options[index<0?(event.key==='ArrowDown'?0:options.length-1):Math.min(index+(event.key==='ArrowDown'?1:-1),options.length-1)].focus();
  });
  document.addEventListener('change',event=>{
-  if(!event.target.matches('[data-price-month],[data-price-year]'))return;
+  if(event.target.matches('[data-hd-form=settlement] [name=date]')){drawSettlement(event.target.closest('form'));return;}
+   if(!event.target.matches('[data-price-month],[data-price-year]'))return;
   const y=Number(digits(document.querySelector('[data-price-year]').value)),m=Number(document.querySelector('[data-price-month]').value);
   if(!Number.isInteger(y)||y<1200||y>1600){toast('سال باید بین ۱۲۰۰ و ۱۶۰۰ باشد.');updateHistory();return;}
   priceMonth=[y,m];updateHistory();
@@ -289,6 +349,10 @@ const HesabdarLocal=(()=>{
    if(input.dataset.productSearch==='catalog'){productKey=key;page='product';redraw();return;}
    const row=input.closest('fieldset');
    input.value=productAt(state(),key).name;
+    const id=row.closest('form')?.dataset.id;
+    const tx=Store.live().find(t=>t.id===id);
+    const original=row.querySelector('[name=original]');
+    if(tx&&!original.value){const known=datedPrice(state(),key,tx.date);if(known)original.value=BigInt(known.price).toLocaleString('en-US');}
    hideMatches(search);
    row.querySelector('[name=quantity]').focus();
    return;
@@ -299,10 +363,11 @@ const HesabdarLocal=(()=>{
   if(button.hasAttribute('data-product')){productKey=button.dataset.product;page='product';redraw();return;}
   if(button.dataset.entry){edit(button.dataset.entry);return;}
   switch(button.dataset.action){
-   case 'catalog':page='catalog';redraw();break;
+   case 'settle':openSettlement();break;
+    case 'catalog':page='catalog';redraw();break;
    case 'new-product':productKey='';page='product';redraw();break;
    case 'back':back();break;
-   case 'close':exit();break;
+   case 'close':if(page!=='customers'||selected){page='customers';selected='';productKey='';redraw();}else exit();break;
    case 'close-sheet':closeSheet();break;
    case 'add':document.querySelector('#hd-lines').insertAdjacentHTML('beforeend',itemRow());break;
    case 'remove':button.closest('fieldset').remove();break;
@@ -313,11 +378,13 @@ const HesabdarLocal=(()=>{
   event.preventDefault();
   const status=form.querySelector('[role=alert]');
   try{
-   if(form.dataset.hdForm==='items'){
+   if(form.dataset.hdForm==='settlement'){
+     settle(selected,settlementDate(form));closeSheet();toast('تسویه ثبت شد');
+    }else if(form.dataset.hdForm==='items'){
     const lines=[...form.querySelectorAll('fieldset')].map(field=>Object.fromEntries([...field.querySelectorAll('input')].map(input=>[input.name,input.value])));
     save(form.dataset.id,lines);closeSheet();toast('اقلام ذخیره شد');
    }else{saveProduct(productKey,Object.fromEntries(new FormData(form)));page='catalog';redraw();toast('کالا ذخیره شد');}
   }catch(error){status.textContent=error.message;}
  });
- return {view,account,save,price,saveProduct,customers,reset,invoiceDetails,priceHistory};
+ return {view,account,save,price,saveProduct,customers,reset,invoiceDetails,priceHistory,settlementQuote,settle,priceAt:(key,at)=>datedPrice(state(),key,at)};
 })();

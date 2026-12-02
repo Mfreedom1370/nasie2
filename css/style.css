@@ -328,3 +328,26 @@ nav,.cmd,.aibar,.cf-foot{background:#142b39}
  .cmd,.aibar{bottom:calc(112px + env(safe-area-inset-bottom,0px))}
  .screen{padding-bottom:197px}
 }
+
+/* Accountant catalog and date-specific price history */
+.hd-catalog,.hd [data-hd-form="product"],.hd [data-hd-form="settlement"]{--hd-rim:rgba(170,224,247,.32);--hd-shine:inset 0 1px 0 rgba(228,249,255,.19);--hd-surface:linear-gradient(155deg,rgba(184,228,250,.16),rgba(103,177,213,.08) 54%,rgba(21,69,100,.26));--hd-value:#a9f4e2}
+.hd-catalog.box2{background:linear-gradient(150deg,rgba(191,228,253,.20),rgba(81,148,184,.10) 62%,rgba(76,165,182,.12));border-color:var(--hd-rim);box-shadow:var(--hd-shine),0 10px 24px rgba(0,13,23,.19)}
+.hd-catalog>.hd-calendar-panel,.hd [data-hd-form="product"],.hd [data-hd-form="settlement"] .hd-price-history{background:var(--hd-surface);border:1px solid var(--hd-rim);border-radius:18px;padding:clamp(10px,3vw,16px);box-shadow:var(--hd-shine)}
+.hd-catalog .hd-calendar-panel h3,.hd-catalog>h3,.hd [data-hd-form="product"] label{color:#ecf8ff;font-weight:700}
+.hd-catalog .hd-calendar-panel #hd-history{margin-block-start:12px}
+.hd-catalog .hd-catalog-tools input,.hd-catalog .hd-calendar .calendar-controls :is(input,select),.hd [data-hd-form="product"] :is(input:not([type=hidden]),select),.hd [data-hd-form="settlement"] input{background:linear-gradient(168deg,rgba(207,234,253,.14),rgba(7,28,44,.44));border:1px solid var(--hd-rim);border-radius:13px;color:var(--text);box-shadow:var(--hd-shine);min-block-size:44px}
+.hd-catalog .hd-calendar input{margin:0}
+.hd-catalog .hd-calendar select option{background:#193647;color:#f5faff}
+.hd-catalog input::placeholder,.hd [data-hd-form="product"] input::placeholder{color:#c5dce9;opacity:.9}
+.hd-catalog .hd-catalog-tools>button{background:linear-gradient(155deg,#e0f4ff,#a8d6e9);color:#102e40;border-color:#b6e2f1;font-weight:700}
+.hd-catalog .hd-product-matches{background:linear-gradient(150deg,#274c61,#183848);border-color:var(--hd-rim);backdrop-filter:none;-webkit-backdrop-filter:none}
+.hd-catalog .hd-row.hd-product,.hd-catalog .hd-history-row,.hd [data-hd-form="product"] .hd-history-row,.hd [data-hd-form="product"] .hd-price-history{background:var(--hd-surface);border:1px solid var(--hd-rim);border-radius:14px;box-shadow:var(--hd-shine);padding:8px 11px}
+.hd-catalog .hd-row.hd-product{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,42%);gap:8px;min-block-size:47px;color:var(--text)}
+.hd-catalog .hd-product>span:last-child{max-width:none;text-align:end}
+.hd-catalog .hd-product small,.hd-catalog .hd-history-row small,.hd [data-hd-form="product"] small{color:#c8e0ee}
+.hd-catalog .hd-history-row,.hd [data-hd-form="product"] .hd-history-row,.hd-price-history{margin-block:8px;overflow-wrap:anywhere}
+.hd-catalog .hd-product>span:last-child,.hd-catalog .hd-history-row strong,.hd-price-history strong{color:var(--hd-value);font-variant-numeric:tabular-nums;overflow-wrap:anywhere}
+.hd-catalog .hd-calendar .calendar-grid button.selected{background:#d4effa;color:#102d40;border-color:#c9f4ff}
+.hd-catalog :is(button,input,select):focus-visible,.hd [data-hd-form="product"] :is(button,input,select):focus-visible{outline:2px solid #9ee9ff;outline-offset:2px}
+.hd [data-hd-form="product"] .pri{min-block-size:44px;margin-block-start:9px}
+@media(max-width:370px){.hd-catalog .calendar-controls{grid-template-columns:32px minmax(0,1fr) minmax(55px,22%) 32px;gap:4px}.hd-catalog .hd-row.hd-product{padding-inline:8px;font-size:12px}}

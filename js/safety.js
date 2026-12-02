@@ -1,4 +1,4 @@
-// nasie-release:33
+// nasie-release:34
 // Safety layer: keep schema 2 and existing ledger APIs, commit or roll back each operation.
 (() => {
  const clone=x=>JSON.parse(JSON.stringify(x));
@@ -78,6 +78,7 @@
    if(!number(amount,1)||typeof description!=='string'||description.length>5000)fail('مبلغ یا توضیح معتبر نیست.');
    return this.batch(()=>{
     const tx=this.live().find(entry=>entry.id===id);
+    if(tx?.meta?.hesabdarSettlement)fail('این پرداخت بخشی از یک تسویهٔ نرخی است؛ تراکنش‌های آن نباید جداگانه ویرایش شوند.');
     if(!tx||tx.type==='adjustment')fail('ثبت برای ویرایش در دسترس نیست.');
     const nextDate=date??tx.date;
     if(!number(nextDate,1))fail('تاریخ ثبت معتبر نیست.');
@@ -147,6 +148,7 @@
  });
  for(const [k,fn] of Object.entries(original))Store[k]=function(...args){return this.batch(()=>{
   if(k==='addTransaction'){const o=args[0];if(!this.d.customers.some(c=>c.id===o.customerId)||!['credit','payment','adjustment'].includes(o.type||'credit')||!Number.isSafeInteger(o.amount)||((o.type||'credit')!=='adjustment'&&o.amount<=0))fail('مشتری، نوع یا مبلغ تراکنش معتبر نیست')}
+  if(['cancelTx','delTx'].includes(k)&&this.d.tx.find(t=>t.id===args[0])?.meta?.hesabdarSettlement)fail('این ثبت بخشی از یک تسویهٔ نرخی است؛ تراکنش‌های آن نباید جداگانه حذف شوند.');
   return fn.apply(this,args)
  })};
 })();
