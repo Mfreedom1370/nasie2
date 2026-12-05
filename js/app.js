@@ -366,7 +366,7 @@ function vSet(){
  ${settingsSection('telegram','ربات تلگرام',telegram)}
  ${settingsSection('nightly','بکاپ شبانه',nightly)}
  ${settingsSection('restore','بکاپ و بازیابی',backupRestore)}
- ${settingsSection('other','حساب‌ها و ابزارهای دیگر',accountDefaults)}
+ ${settingsSection('other','حساب‌ها و ابزارهای دیگر',accountDefaults+"<details ontoggle=\"if(this.open)NasieEmployeeOwner.restore()\"><summary>همگام‌سازی با برنامهٔ شاگرد</summary><p>فقط نام و ماندهٔ دفترِ مشتری‌ها و قیمت و تاریخ قبلی و جدید کالاها ارسال می‌شود.</p><form id=\"employee-owner-form\" onsubmit=\"NasieEmployeeOwner.configure(event)\"><label>نشانی امن سرور<input name=\"endpoint\" type=\"url\" dir=\"ltr\" required autocomplete=\"off\" placeholder=\"https://…/functions/v1/nasie-readonly\"></label><label>کلید مخصوص گوشی مالک<input name=\"token\" type=\"password\" autocomplete=\"off\" dir=\"ltr\" maxlength=\"43\"></label><button type=\"submit\">فعال کردن همگام‌سازی</button><button type=\"button\" onclick=\"NasieEmployeeOwner.send()\">ارسال الآن</button><button type=\"button\" onclick=\"NasieEmployeeOwner.pause()\">توقف ارسال</button><p id=\"employee-owner-status\" role=\"status\"></p></form></details>")}
  <input type="file" id="imp" accept=".json" hidden onchange="importBackup(this)"></section>`;
 }
 

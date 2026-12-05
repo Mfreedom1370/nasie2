@@ -171,6 +171,8 @@ public final class MainActivity extends Activity {
   }).addOnFailureListener(error->cloudMessage("اتصال گوگل انجام نشد؛ تنظیم OAuth و امضای APK را بررسی کن"));
  }
  public final class NativeBridge {
+  @JavascriptInterface public String employeeOwnerConfig(){try{return EmployeeOwnerConfig.read(MainActivity.this);}catch(Exception e){return "";}}
+  @JavascriptInterface public boolean setEmployeeOwnerConfig(String value){try{return EmployeeOwnerConfig.write(MainActivity.this,value);}catch(Exception e){return false;}}
   @JavascriptInterface public String counterConfig(){
    try{return reply(true,counterCamera.settings());}catch(Exception e){return reply(false,"تنظیمات دوربین در دسترس نیست.");}
   }
